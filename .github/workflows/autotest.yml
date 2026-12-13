@@ -1,0 +1,50 @@
+name: AegisSQL AST 红队自动化回归 CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+jobs:
+  ast-redteam-ci:
+    name: 33 类红队 SQL AST 安全扫描
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 拉取自动化测试仓库
+        uses: actions/checkout@v4
+        with:
+          path: aegissql-autotest
+
+      - name: 拉取被测系统 AegisSQL 源码
+        uses: actions/checkout@v4
+        with:
+          repository: penghuic21-commits/Aegissql
+          path: AegisSQL
+
+      - name: 安装 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: aegissql-autotest/requirements.txt
+
+      - name: 安装测试框架依赖
+        run: pip install -r aegissql-autotest/requirements.txt
+
+      - name: 运行 AST 红队扫描并生成 Allure 原始结果
+        run: |
+          cd aegissql-autotest
+          pytest -m ast_redteam --alluredir=allure-results --clean-alluredir
+
+      - name: 上传 Allure 结果附件
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results
+          path: aegissql-autotest/allure-results
+          retention-days: 14
