@@ -1,0 +1,5 @@
+tenantCode,datasourceId,question
+company_001,1,查询所有订单金额
+company_001,1,统计本月订单总数
+company_001,1,查询金额大于100的订单
+company_001,1,查询最新下单记录

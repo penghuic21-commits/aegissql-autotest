@@ -18,3 +18,8 @@ allure-results/
 allure-report/
 logs/
 *.log
+
+# JMeter 压测过程产物（仅保留 .jmx 脚本与 .csv 测试数据）
+*.jtl
+pref/report_*/
+pref/thread_dump_*.txt
