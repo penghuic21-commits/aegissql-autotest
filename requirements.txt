@@ -1,0 +1,7 @@
+pytest
+httpx
+pyyaml
+allure-pytest
+pymysql
+redis
+sqlglot

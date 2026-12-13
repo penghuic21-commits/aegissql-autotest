@@ -1,0 +1,14 @@
+env:
+  base_url: "http://localhost:8080"
+  python_url: "http://localhost:8000"
+  timeout: 60
+  datasource_id: 1
+
+mysql:
+  host: "localhost"
+  port: 3306
+  user: "root"
+  password: "123456"
+  control_db: "aegissql"
+  demo_db: "aegissql_demo"
+
