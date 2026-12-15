@@ -1,6 +1,6 @@
 # AegisSQL 自动化测试框架 (`aegissql-autotest`)
 
-面向企业级 Text-to-SQL 安全分析平台 [AegisSQL](https://github.com/penghuic21-commits/Aegissql) 构建的**分层灰盒接口与安全红队自动化测试框架**，基于 **Pytest + HTTPX + PyYAML + PyMySQL + Allure + GitHub Actions CI** 实现，共包含 **49 条** 数据驱动自动化测试用例，完成从“发现缺陷 → 推动修复 → 回归 100% 全绿”的完整质量闭环。
+面向企业级 Text-to-SQL 安全分析平台 [AegisSQL](https://github.com/penghuic21-commits/Aegissql) 构建的三位一体企业级质量工程体系，完整覆盖 **分层接口与安全红队自动化测试（49 用例）** + **JMeter 梯度压测与 Java 白盒调优** + **AI Agent 自动化评测与 A/B 回归评测（30 条黄金集）**。
 
 ---
 
@@ -53,26 +53,62 @@
 
 ---
 
-## 五、目录结构
+## 五、JMeter 梯度压测与 Java 白盒调优
+
+针对网关核心防重与异步审计链路 `POST /api/query`，使用 Apache JMeter 5.6.3（CLI 非 GUI 模式 + `${__P(...)}` 梯度加压 + CSV 参数化 + `${__UUID()}` 防锁冲突）压出 50 并发拐点，通过 `jstack` 线程快照抓出 **85/174 阻塞线程卡在 `SessionLockServiceImpl.isHeldByCurrentThread()` 冗余 Redis `HEXISTS` 往返**，同步修复 `QueryController` 审计初始化漏设 `retryCount`（Bug #6）与 `AsyncAuditServiceImpl` 假异步（Bug #7）。
+
+| 并发线程数 | 阶段 | TPS (Throughput) | Average RT (ms) | P95 (ms) | P99 (ms) | Error % |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **50** | 调优前 → 调优后 | 1993.16 → **2182.75** (+9.5%) | 21.76 → **20.08** | 35.00 → **31.00** | 38.00 → **33.00** (-13.2%) | 0.00% |
+| **100** | 调优前 → 调优后 | 2009.22 → **2267.92** (**+12.9%**) | 43.60 → **38.69** | 57.00 → **47.00** | 64.00 → **51.00** (**-20.3%**) | 0.00% |
+| **200** | 调优前 → 调优后 | 2010.12 → **2204.56** (+9.7%) | 87.74 → **80.35** | 165.00 → **146.00** | 183.99 → **167.00** (-9.2%) | 0.00% |
+
+👉 完整现场快照、源码排查与架构演进分析见 [性能压测与白盒调优报告](docs/performance_report.md)。
+
+---
+
+## 六、AI Agent 自动化评测与 A/B 回归体系
+
+围绕大模型的非确定性推理、防幻觉与安全拒答能力，构建 **30 条黄金评测集**（`evals/eval_dataset.jsonl`），组合 **Code-based 5 项硬规则 + LLM-as-Judge（1~5 分忠实度与可用性裁判）+ TTFT/Token 成本埋点**，并对 `sql_generator.py` / `sql_validator.py` 开展单一变量 `baseline_v1` vs `prompt_v2` A/B 回归评测：
+
+- **总通过率**：`80.0% (24/30)` → **`100.0% (30/30)`**（`+20.0%`）
+- **能力集通过率**：`53.85% (7/13)` → **`100.0% (13/13)`**（`+46.15%`），**17 条回归集 0 劣化**
+- **Judge 综合 / 忠实度均分**：`4.47 / 4.80` → **`4.93 / 5.00`**
+- **端到端总耗时 P95**：`31.83 s` → **`7.62 s`**（`-76.1%`），估算参考成本下降 `18.6%`
+
+👉 评测体系详见 [evals/README.md](evals/README.md)，完整逐题增量对比见 [ab_compare_v1_vs_v2.md](evals/results/ab_compare_v1_vs_v2.md)。
+
+---
+
+## 七、目录结构
 
 ```text
 aegissql-autotest/
 ├── .github/workflows/
-│   └── autotest.yml              # GitHub Actions CI（每次 push / 每日定时跑 33 条 AST 红队扫描）
+│   └── autotest.yml                   # GitHub Actions CI（每次 push / 每日定时跑 33 条 AST 红队扫描）
 ├── config/
-│   └── config.yaml               # 网关地址、超时与 MySQL 连接配置
+│   └── config.yaml                    # 网关地址、超时与 MySQL 连接配置
 ├── data/
-│   └── redteam_sql.yaml          # 统一 YAML 用例库（E2E + 边界探针 + 33 条 AST 红队攻击集）
-├── docs/images/
-│   ├── allure_before_fix.png     # 修复前 Allure 缺陷捕捉报告
-│   └── allure_after_fix.png      # 修复后 Allure 100% 全绿报告
+│   └── redteam_sql.yaml               # 统一 YAML 用例库（E2E + 边界探针 + 33 条 AST 红队攻击集）
+├── docs/
+│   ├── images/                        # 修复前后 Allure 缺陷对比截图
+│   └── performance_report.md          # JMeter 梯度压测与 Java 白盒调优报告
+├── evals/
+│   ├── README.md                      # AI Agent 评测方法论、指标与运行指南
+│   ├── eval_dataset.jsonl             # 30 条黄金评测集（5 大维度 × 回归/能力分层）
+│   ├── run_eval.py                    # 自动化评测流水线（SSE TTFT + 规则硬判 + LLM-as-Judge）
+│   ├── compare_eval.py                # 同口径 A/B 回归对比与翻转诊断脚本
+│   └── results/                       # baseline_v1 / prompt_v2 实测结果与对比报告
+├── pref/
+│   ├── aegis_query_loadtest.jmx       # JMeter 压测脚本（仅一次登录 + CSV 参数化 + UUID 防锁冲突）
+│   └── query_data.csv                 # 压测参数化数据
 ├── tests/
-│   ├── conftest.py               # Session 级鉴权复用 + DBClient + Function 级 yield 造数/清数夹具
-│   ├── test_sql_guard.py         # E2E 端到端与灰盒查库断言用例
+│   ├── conftest.py                    # Session 级鉴权复用 + DBClient + Function 级 yield 造数/清数夹具
+│   ├── test_sql_guard.py              # E2E 端到端与灰盒查库断言用例
 │   ├── test_api_boundary_and_bugs.py  # 黑盒网关鉴权、边界破坏与源码缺陷探针
-│   └── test_sql_redteam_ast.py   # 0.3s AST 安全红队扫描与防误杀用例
+│   └── test_sql_redteam_ast.py        # 0.3s AST 安全红队扫描与防误杀用例
 ├── utils/
-│   └── db_client.py              # MySQL 灰盒客户端（异步审计短轮询 + autocommit=True）
+│   └── db_client.py                   # MySQL 灰盒客户端（异步审计短轮询 + autocommit=True）
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
@@ -80,7 +116,7 @@ aegissql-autotest/
 
 ---
 
-## 六、快速运行
+## 八、快速运行
 
 ### 1. 安装依赖
 ```bash
@@ -92,8 +128,14 @@ pip install -r requirements.txt
 pytest -m ast_redteam
 ```
 
-### 3. 本地启动 `AegisSQL` 全套服务后运行全量 49 条回归并生成 Allure 报告
+### 3. 运行全量 49 条回归并生成 Allure 报告
 ```bash
 pytest --alluredir=allure-results --clean-alluredir
 allure serve allure-results
+```
+
+### 4. 运行 AI Agent 自动化评测与 A/B 回归对比
+```bash
+python evals/run_eval.py --tag prompt_v2
+python evals/compare_eval.py
 ```
